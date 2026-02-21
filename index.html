@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LU | Logistic Regression Masterclass</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&family=Montserrat:wght@800;900&display=swap');
+        
+        :root {
+            --lu-gold: #B5A26C;
+            --obsidian: #020617;
+            --charcoal: #0f172a;
+            --neon-blue: #3b82f6;
+            --emerald: #10b981;
+            --error-red: #ef4444;
+            --purple: #a855f7;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--obsidian);
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+
+        .font-brand { font-family: 'Montserrat', sans-serif; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+        .glass {
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+        }
+
+        .slider-custom {
+            accent-color: var(--lu-gold);
+            width: 100%;
+            cursor: pointer;
+        }
+
+        /* Metric Cards */
+        .metric-card {
+            background: rgba(255,255,255,0.02);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 12px;
+            padding: 15px;
+            text-align: left;
+            transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+            cursor: pointer;
+            position: relative;
+        }
+        .metric-card:hover { 
+            transform: translateY(-4px); 
+            background: rgba(255,255,255,0.05);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            border-color: rgba(255,255,255,0.15);
+        }
+        .click-hint {
+            position: absolute;
+            top: 6px;
+            right: 8px;
+            font-size: 10px;
+            color: #64748b;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .metric-card:hover .click-hint { opacity: 1; }
+
+        /* Point Tooltip */
+        #point-tooltip {
+            position: absolute;
+            display: none;
+            background: rgba(15, 23, 42, 0.95);
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: 8px;
+            border: 1px solid var(--lu-gold);
+            font-size: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            pointer-events: none;
+            z-index: 100;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+            backdrop-filter: blur(4px);
+            line-height: 1.5;
+        }
+
+        /* D3 Styles */
+        .axis-label { font-size: 10px; font-weight: 900; fill: #64748b; text-transform: uppercase; letter-spacing: 0.1em; }
+        .sigmoid-line { fill: none; stroke: var(--neon-blue); stroke-width: 4; stroke-linecap: round; }
+        .boundary-line { stroke: var(--lu-gold); stroke-width: 2; stroke-dasharray: 6,4; }
+        .threshold-line { stroke: #475569; stroke-width: 2; stroke-dasharray: 4,4; }
+        .residual-line { stroke: #64748b; stroke-width: 1.5; stroke-dasharray: 2,2; opacity: 0.6; }
+        
+        .data-point { transition: r 0.2s, filter 0.2s; cursor: pointer; stroke: white; stroke-width: 2; }
+        .data-point:hover { r: 9; filter: drop-shadow(0 0 10px rgba(255,255,255,0.8)); }
+        
+        .class-0 { fill: var(--error-red); }
+        .class-1 { fill: var(--emerald); }
+    </style>
+</head>
+<body class="p-4 flex flex-col min-h-screen">
+
+    <!-- Point Hover Tooltip -->
+    <div id="point-tooltip"></div>
+
+    <!-- Educational Modal -->
+    <div id="metric-modal" class="fixed inset-0 z-[200] hidden items-center justify-center bg-black/70 backdrop-blur-sm opacity-0 transition-opacity duration-300">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl p-8 max-w-lg w-full shadow-2xl transform scale-95 transition-transform duration-300" id="modal-content-box">
+            <div class="flex justify-between items-start mb-6">
+                <div>
+                    <h2 id="modal-title" class="text-2xl font-black text-white uppercase tracking-wider">Metric</h2>
+                    <p class="text-xs text-slate-400 font-bold tracking-widest uppercase mt-1">Deep Dive Breakdown</p>
+                </div>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 p-2 rounded-lg transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-6 text-sm text-slate-300">
+                <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50">
+                    <strong class="flex items-center gap-2 text-blue-400 uppercase text-[10px] tracking-widest mb-2">
+                        <i data-lucide="book-open" class="w-3 h-3"></i> Definition
+                    </strong>
+                    <p id="modal-def" class="text-slate-200 leading-relaxed"></p>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50">
+                        <strong class="flex items-center gap-2 text-purple-400 uppercase text-[10px] tracking-widest mb-2">
+                            <i data-lucide="function-square" class="w-3 h-3"></i> Formula
+                        </strong>
+                        <div id="modal-form" class="font-mono text-center text-white font-bold bg-black/40 py-2 px-1 rounded-lg text-xs break-all flex items-center justify-center min-h-[40px]"></div>
+                    </div>
+                    
+                    <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50">
+                        <strong class="flex items-center gap-2 text-[--lu-gold] uppercase text-[10px] tracking-widest mb-2">
+                            <i data-lucide="calculator" class="w-3 h-3"></i> Live Value
+                        </strong>
+                        <div id="modal-calc" class="font-mono text-center text-white font-bold bg-black/40 py-2 rounded-lg text-xs flex items-center justify-center min-h-[40px]"></div>
+                    </div>
+                </div>
+
+                <div class="bg-blue-900/20 p-4 rounded-xl border border-blue-500/20">
+                    <strong class="flex items-center gap-2 text-blue-300 uppercase text-[10px] tracking-widest mb-2">
+                        <i data-lucide="lightbulb" class="w-3 h-3"></i> How to Interpret
+                    </strong>
+                    <p id="modal-interp" class="text-blue-100 italic text-xs leading-relaxed"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-[1600px] w-full mx-auto flex flex-col h-full relative z-10">
+        <!-- HEADER -->
+        <header class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4 border-b border-white/5 pb-4 flex-shrink-0">
+            <div class="flex items-center gap-4">
+                <div class="bg-blue-500/10 p-3 rounded-xl border border-blue-500/20">
+                    <i data-lucide="git-commit" class="text-blue-400 w-6 h-6"></i>
+                </div>
+                <div>
+                    <span class="font-brand text-[10px] tracking-[0.4em] text-[--lu-gold] uppercase block mb-1">DSCI 356000 | Lindenwood University</span>
+                    <h1 class="text-2xl md:text-3xl font-brand font-black text-white tracking-tighter uppercase leading-none">
+                        Logistic Regression <span class="text-transparent bg-clip-text bg-gradient-to-r from-[--lu-gold] to-white/40">Masterclass</span>
+                    </h1>
+                    <p class="text-slate-500 text-[10px] font-bold uppercase tracking-widest mt-1">Instructor: Mr. Kalauni • Probability & Curves</p>
+                </div>
+            </div>
+            
+            <div class="flex gap-2">
+                <button onclick="toggleResiduals()" id="btn-resids" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold uppercase transition-all">
+                    Show Prob Gap
+                </button>
+                <button onclick="generateData()" class="px-4 py-2 glass rounded-xl hover:bg-white/10 text-xs font-bold uppercase tracking-widest transition-all flex items-center gap-2">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Reset Data
+                </button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0">
+            
+            <!-- LEFT PANEL: CONTROLS & METRICS -->
+            <aside class="lg:col-span-4 flex flex-col gap-4 overflow-y-auto pr-2">
+                <!-- Parameters Control -->
+                <div class="glass p-6 rounded-[2rem]">
+                    <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-[--lu-gold]"></i> 1. Shape The Curve
+                    </h3>
+                    
+                    <div class="mb-5">
+                        <div class="flex justify-between text-xs font-bold text-slate-300 mb-2">
+                            <span>Intercept (&beta;₀)</span>
+                            <span id="b0-val" class="font-mono text-white">0.0</span>
+                        </div>
+                        <input type="range" id="b0-slider" min="-15" max="15" step="0.1" value="-6" class="slider-custom">
+                        <p class="text-[9px] text-slate-500 uppercase mt-1">Shifts the curve left/right</p>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-bold text-slate-300 mb-2">
+                            <span>Slope (&beta;₁)</span>
+                            <span id="b1-val" class="font-mono text-white">0.0</span>
+                        </div>
+                        <input type="range" id="b1-slider" min="-5" max="5" step="0.05" value="0.6" class="slider-custom">
+                        <p class="text-[9px] text-slate-500 uppercase mt-1">Changes the steepness</p>
+                    </div>
+                </div>
+
+                <!-- Educational Live Metrics -->
+                <div class="glass p-6 rounded-[2rem] flex-1">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
+                            <i data-lucide="book-open" class="w-4 h-4 text-[--neon-blue]"></i> 2. Mathematical Mapping
+                        </h3>
+                        <span class="text-[9px] text-slate-500 italic animate-pulse">Click Cards!</span>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 gap-3">
+                        
+                        <!-- SIGMOID CARD -->
+                        <div class="metric-card group" onclick="openModal('sigmoid')">
+                            <span class="click-hint"><i data-lucide="zoom-in" class="w-3 h-3"></i></span>
+                            <div class="flex justify-between items-end mb-1">
+                                <div class="text-[10px] text-slate-400 font-bold uppercase mb-1">Sigmoid Equation</div>
+                                <div class="text-xl font-mono font-black text-[--neon-blue]" id="val-eq">P(Y=1)</div>
+                            </div>
+                            <div class="bg-black/30 p-2 rounded-lg text-center font-mono text-xs border border-white/5 text-slate-300">
+                                1 / (1 + e<sup>-(<span id="eq-b0" class="text-white">-6.0</span> <span id="eq-b1" class="text-white">+0.60</span>X)</sup>)
+                            </div>
+                        </div>
+
+                        <!-- LOG LOSS CARD -->
+                        <div class="metric-card group" onclick="openModal('logloss')">
+                            <span class="click-hint"><i data-lucide="zoom-in" class="w-3 h-3"></i></span>
+                            <div class="flex justify-between items-end mb-1">
+                                <div class="text-[10px] text-slate-400 font-bold uppercase mb-1">Log-Loss (Cost)</div>
+                                <div class="text-2xl font-mono font-black text-[--error-red]" id="val-loss">0.00</div>
+                            </div>
+                            <div class="bg-black/30 p-2 rounded-lg flex justify-between items-center font-mono text-[10px] border border-white/5">
+                                <span class="text-slate-400">Lower is better</span>
+                                <span class="text-slate-500">Cross-Entropy Penalty</span>
+                            </div>
+                        </div>
+
+                        <!-- BOUNDARY CARD -->
+                        <div class="metric-card group" onclick="openModal('boundary')">
+                            <span class="click-hint"><i data-lucide="zoom-in" class="w-3 h-3"></i></span>
+                            <div class="flex justify-between items-end mb-1">
+                                <div class="text-[10px] text-slate-400 font-bold uppercase mb-1">Decision Boundary</div>
+                                <div class="text-xl font-mono font-black text-[--lu-gold]" id="val-bound">X = 10.00</div>
+                            </div>
+                            <div class="bg-black/30 p-2 rounded-lg flex justify-between items-center font-mono text-[10px] border border-white/5">
+                                <span class="tracking-tighter text-slate-400">
+                                    X where P=0.5
+                                </span>
+                                <span class="text-slate-500">-β₀ / β₁</span>
+                            </div>
+                        </div>
+
+                        <!-- ACCURACY CARD -->
+                        <div class="metric-card group" onclick="openModal('accuracy')">
+                            <span class="click-hint"><i data-lucide="zoom-in" class="w-3 h-3"></i></span>
+                            <div class="flex justify-between items-end mb-1">
+                                <div class="text-[10px] text-slate-400 font-bold uppercase mb-1">Accuracy</div>
+                                <div class="text-xl font-mono font-black text-[--emerald]" id="val-acc">0%</div>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden">
+                                <div id="acc-bar" class="h-full bg-[--emerald] transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </aside>
+
+            <!-- RIGHT PANEL: MAIN PLOT -->
+            <div class="lg:col-span-8 flex flex-col gap-4">
+                <div class="glass p-6 rounded-[2rem] flex-1 relative flex flex-col">
+                    <div class="flex justify-between items-start z-10 mb-2">
+                        <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
+                            <i data-lucide="git-commit" class="w-4 h-4 text-[--lu-gold]"></i> 3. The Probability Space
+                        </h3>
+                    </div>
+                    
+                    <div id="main-plot" class="w-full flex-1 relative mt-4"></div>
+                    
+                    <div class="mt-4 p-4 bg-slate-900/60 rounded-2xl border border-slate-800 text-[10px] text-slate-400 leading-relaxed flex gap-4">
+                        <div class="flex-1 border-r border-slate-700 pr-4">
+                            <strong class="text-white block mb-1">Interaction Guide</strong> 
+                            Click on the <span class="text-[--emerald]">Green Area</span> to add a Success (Y=1). Click on the <span class="text-[--error-red]">Red Area</span> to add a Failure (Y=0). Hover over points to see their exact mathematical penalty.
+                        </div>
+                        <div class="flex-1">
+                            <strong class="text-white block mb-1">Log-Loss Intuition</strong> 
+                            The geometric distance to the curve is the <i>Probability Gap</i>. However, the model optimizes <i>Log-Loss</i>, which heavily penalizes points that are confidently wrong.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- GLOBAL STATE ---
+        let dataset = [];
+        let b0 = -6;
+        let b1 = 0.6;
+        let showResids = false;
+        let logLossVal = 0;
+        let accuracyVal = 0;
+        let boundaryVal = 0;
+
+        // D3 SVGs
+        let svg;
+        let width, height;
+        let xDist, yDist;
+        
+        // D3 Elements
+        let curvePath, boundaryLine, thresholdLine;
+        let pointsGroup, residsGroup;
+
+        // --- MATH FUNCTIONS ---
+        function sigmoid(z) {
+            return 1 / (1 + Math.exp(-z));
+        }
+
+        // --- EDUCATIONAL CONTENT DICTIONARY ---
+        const metricInfo = {
+            sigmoid: {
+                title: "The Sigmoid Function",
+                def: "A mathematical function that squeezes any linear output (from -∞ to +∞) into a valid probability between 0 and 1. It forms the characteristic 'S' curve.",
+                form: "P(Y=1) = 1 / (1 + e^-(β₀ + β₁X))",
+                interp: "If the output curve is close to 1, the model is highly confident the point belongs to Class 1. If it's close to 0, it predicts Class 0."
+            },
+            logloss: {
+                title: "Log-Loss (Cross-Entropy)",
+                def: "The actual Cost Function minimized by Logistic Regression. It measures how far the predicted probability is from the actual class, heavily penalizing predictions that are confident but wrong.",
+                form: "Loss = - [ y·log(p) + (1-y)·log(1-p) ]",
+                interp: "A lower Log-Loss means a better model. Unlike Mean Squared Error, Log-Loss grows exponentially as the predicted probability diverges from the actual label."
+            },
+            boundary: {
+                title: "Decision Boundary",
+                def: "The exact threshold on the X-axis where the model's predicted probability is exactly 50% (0.5).",
+                form: "X = -β₀ / β₁",
+                interp: "If a data point's X value is greater than the boundary, it will be classified as 1. If it's less, it will be classified as 0."
+            },
+            accuracy: {
+                title: "Accuracy",
+                def: "The simple percentage of data points that are classified correctly based on the standard 0.5 threshold.",
+                form: "(True Positives + True Negatives) / Total",
+                interp: "While easy to understand, Accuracy doesn't tell the whole story. A model can be 100% accurate but still have a high Log-Loss if it is 'unsure' (probabilities hovering near 0.5)."
+            }
+        };
+
+        // --- UI / MODAL LOGIC ---
+        window.openModal = function(metricType) {
+            const info = metricInfo[metricType];
+            if(!info) return;
+
+            document.getElementById('modal-title').innerText = info.title;
+            document.getElementById('modal-def').innerText = info.def;
+            document.getElementById('modal-form').innerHTML = info.form;
+            document.getElementById('modal-interp').innerText = info.interp;
+
+            // Generate Dynamic Calculation String
+            let calcStr = "";
+            
+            if (metricType === 'sigmoid') {
+                calcStr = `1 / (1 + e^-(${b0.toFixed(2)} ${b1 >= 0 ? '+' : '-'} ${Math.abs(b1).toFixed(2)}X))`;
+            } else if (metricType === 'logloss') {
+                calcStr = `Avg Loss = ${logLossVal.toFixed(4)}`;
+            } else if (metricType === 'boundary') {
+                if (b1 === 0) calcStr = "No Boundary (Slope is 0)";
+                else calcStr = `-(${b0.toFixed(2)}) / ${b1.toFixed(2)} = ${boundaryVal.toFixed(2)}`;
+            } else if (metricType === 'accuracy') {
+                const correct = Math.round(accuracyVal * dataset.length);
+                calcStr = `${correct} / ${dataset.length} = ${(accuracyVal * 100).toFixed(1)}%`;
+            }
+
+            document.getElementById('modal-calc').innerText = calcStr;
+
+            const modal = document.getElementById('metric-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                document.getElementById('modal-content-box').classList.remove('scale-95');
+            }, 10);
+        }
+
+        window.closeModal = function() {
+            const modal = document.getElementById('metric-modal');
+            modal.classList.add('opacity-0');
+            document.getElementById('modal-content-box').classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }, 300);
+        }
+        document.getElementById('metric-modal').addEventListener('click', function(e) {
+            if(e.target === this) window.closeModal();
+        });
+
+        window.toggleResiduals = function() {
+            showResids = !showResids;
+            const btn = document.getElementById('btn-resids');
+            if(showResids) {
+                btn.classList.add('bg-white', 'text-slate-900');
+                btn.classList.remove('bg-slate-800', 'text-slate-300');
+            } else {
+                btn.classList.remove('bg-white', 'text-slate-900');
+                btn.classList.add('bg-slate-800', 'text-slate-300');
+            }
+            updateVisuals();
+        }
+
+        // --- INIT & SETUP ---
+        function init() {
+            lucide.createIcons();
+            
+            // Setup Plot
+            const container = document.getElementById('main-plot');
+            width = container.clientWidth;
+            height = container.clientHeight;
+            const pad = {top: 20, right: 30, bottom: 40, left: 50};
+            
+            svg = d3.select("#main-plot").append("svg")
+                .attr("width", width).attr("height", height)
+                .style("cursor", "crosshair");
+                
+            xDist = d3.scaleLinear().domain([0, 20]).range([pad.left, width - pad.right]);
+            yDist = d3.scaleLinear().domain([-0.1, 1.1]).range([height - pad.bottom, pad.top]);
+            
+            // Background Decision Zones
+            svg.append("rect")
+                .attr("x", pad.left).attr("y", pad.top)
+                .attr("width", width - pad.left - pad.right).attr("height", yDist(0.5) - pad.top)
+                .attr("fill", "rgba(16, 185, 129, 0.05)")
+                .style("pointer-events", "none");
+                
+            svg.append("rect")
+                .attr("x", pad.left).attr("y", yDist(0.5))
+                .attr("width", width - pad.left - pad.right).attr("height", yDist(0) - yDist(0.5))
+                .attr("fill", "rgba(239, 68, 68, 0.05)")
+                .style("pointer-events", "none");
+
+            // Axes
+            svg.append("g")
+                .attr("transform", `translate(0, ${height - pad.bottom})`)
+                .call(d3.axisBottom(xDist).ticks(10))
+                .attr("class", "axis-label");
+            
+            svg.append("g")
+                .attr("transform", `translate(${pad.left}, 0)`)
+                .call(d3.axisLeft(yDist).tickValues([0, 0.25, 0.5, 0.75, 1]).tickFormat(d3.format(".0%")))
+                .attr("class", "axis-label");
+
+            // Threshold Line
+            thresholdLine = svg.append("line")
+                .attr("class", "threshold-line")
+                .attr("x1", pad.left).attr("x2", width - pad.right)
+                .attr("y1", yDist(0.5)).attr("y2", yDist(0.5));
+                
+            svg.append("text").attr("x", width - pad.right - 5).attr("y", yDist(0.5) - 5)
+               .attr("text-anchor", "end").attr("fill", "#64748b").attr("font-size", "10px").attr("font-weight", "bold")
+               .text("Threshold (0.5)");
+
+            // Axis labels
+            svg.append("text").attr("x", width/2).attr("y", height - 5).attr("text-anchor", "middle").attr("class", "axis-label").text("Feature X");
+            svg.append("text").attr("transform", "rotate(-90)").attr("x", -height/2).attr("y", 15).attr("text-anchor", "middle").attr("class", "axis-label").text("Probability P(Y=1)");
+
+            residsGroup = svg.append("g");
+            boundaryLine = svg.append("line").attr("class", "boundary-line").attr("y1", pad.top).attr("y2", height - pad.bottom);
+            curvePath = svg.append("path").attr("class", "sigmoid-line");
+            pointsGroup = svg.append("g");
+
+            // Click to add point
+            svg.on("click", (event) => {
+                if(event.defaultPrevented || event.target.tagName !== 'svg' && event.target.tagName !== 'rect') return;
+                const [mx, my] = d3.pointer(event);
+                const clickX = xDist.invert(mx);
+                // Restrict X to domain
+                if(clickX >= 0 && clickX <= 20) {
+                    const clickY = yDist.invert(my);
+                    const classY = clickY >= 0.5 ? 1 : 0; // Snap to 0 or 1
+                    dataset.push({ id: Date.now(), x: clickX, y: classY });
+                    updateVisuals();
+                }
+            });
+
+            // Sliders Setup
+            document.getElementById('b0-slider').addEventListener('input', (e) => { b0 = parseFloat(e.target.value); updateVisuals(); });
+            document.getElementById('b1-slider').addEventListener('input', (e) => { b1 = parseFloat(e.target.value); updateVisuals(); });
+
+            window.generateData();
+        }
+
+        // --- DATA GENERATION ---
+        window.generateData = function() {
+            // Slightly clustered initial data for a cleaner starting curve
+            dataset = [
+                {id: 1, x: 2, y: 0}, {id: 2, x: 3.5, y: 0}, {id: 3, x: 5, y: 0},
+                {id: 4, x: 7, y: 0}, {id: 5, x: 8, y: 0}, {id: 6, x: 9.5, y: 1},
+                {id: 7, x: 10, y: 0}, {id: 8, x: 12, y: 1}, {id: 9, x: 14, y: 1},
+                {id: 10, x: 15, y: 1}, {id: 11, x: 17.5, y: 1}, {id: 12, x: 19, y: 1}
+            ];
+            
+            document.getElementById('b0-slider').value = -6;
+            document.getElementById('b1-slider').value = 0.6;
+            b0 = -6; b1 = 0.6;
+            
+            updateVisuals();
+        }
+
+        // --- DRAWING & MATH ---
+        function updateVisuals() {
+            // 1. Update UI Values
+            document.getElementById('b0-val').innerText = b0.toFixed(1);
+            document.getElementById('b1-val').innerText = b1.toFixed(2);
+            document.getElementById('eq-b0').innerText = b0.toFixed(1);
+            document.getElementById('eq-b1').innerText = b1 >= 0 ? `+${b1.toFixed(2)}` : `${b1.toFixed(2)}`;
+
+            // 2. Draw Sigmoid Curve
+            const curveData = d3.range(0, 20.2, 0.2).map(xVal => ({x: xVal, p: sigmoid(b0 + b1 * xVal)}));
+            const lineGen = d3.line().x(d => xDist(d.x)).y(d => yDist(d.p)).curve(d3.curveBasis);
+            curvePath.datum(curveData).attr("d", lineGen);
+
+            // 3. Decision Boundary
+            if (b1 !== 0) {
+                boundaryVal = -b0 / b1;
+                if (boundaryVal >= 0 && boundaryVal <= 20) {
+                    boundaryLine.attr("x1", xDist(boundaryVal)).attr("x2", xDist(boundaryVal)).style("display", "block");
+                    document.getElementById('val-bound').innerText = `X = ${boundaryVal.toFixed(2)}`;
+                } else {
+                    boundaryLine.style("display", "none");
+                    document.getElementById('val-bound').innerText = "Out of Bounds";
+                }
+            } else {
+                boundaryLine.style("display", "none");
+                document.getElementById('val-bound').innerText = "N/A";
+            }
+
+            // 4. Calculate Metrics & Errors
+            logLossVal = 0;
+            let correct = 0;
+            residsGroup.selectAll("*").remove();
+
+            dataset.forEach(d => {
+                const z = b0 + b1 * d.x;
+                let p = sigmoid(z);
+                
+                // Cap to prevent log(0)
+                const eps = 1e-15;
+                p = Math.max(eps, Math.min(1 - eps, p));
+                d.p = p;
+
+                // Log Loss calculation
+                const indLoss = -(d.y * Math.log(p) + (1 - d.y) * Math.log(1 - p));
+                d.loss = indLoss;
+                logLossVal += indLoss;
+
+                // Accuracy calculation
+                const pred = p >= 0.5 ? 1 : 0;
+                if (pred === d.y) correct++;
+
+                // Visualizing Probability Gap (Absolute Error)
+                if (showResids) {
+                    residsGroup.append("line")
+                        .attr("class", "residual-line")
+                        .attr("x1", xDist(d.x)).attr("y1", yDist(d.y))
+                        .attr("x2", xDist(d.x)).attr("y2", yDist(p));
+                }
+            });
+
+            if (dataset.length > 0) {
+                logLossVal /= dataset.length;
+                accuracyVal = correct / dataset.length;
+            } else {
+                logLossVal = 0; accuracyVal = 0;
+            }
+
+            document.getElementById('val-loss').innerText = logLossVal.toFixed(3);
+            document.getElementById('val-acc').innerText = `${(accuracyVal * 100).toFixed(0)}%`;
+            document.getElementById('acc-bar').style.width = `${accuracyVal * 100}%`;
+            if(accuracyVal < 0.5) document.getElementById('acc-bar').style.backgroundColor = "var(--error-red)";
+            else document.getElementById('acc-bar').style.backgroundColor = "var(--emerald)";
+
+            // 5. Draw Points
+            const circles = pointsGroup.selectAll(".data-point").data(dataset, d => d.id);
+            
+            circles.enter()
+                .append("circle")
+                .attr("class", d => `data-point class-${d.y}`)
+                .attr("cx", d => xDist(d.x))
+                .attr("cy", d => yDist(d.y))
+                .attr("r", 0)
+                .on("click", (event, d) => {
+                    event.stopPropagation();
+                    dataset = dataset.filter(p => p.id !== d.id);
+                    document.getElementById('point-tooltip').style.display = 'none';
+                    updateVisuals();
+                })
+                .on("mouseover", (event, d) => {
+                    const t = document.getElementById('point-tooltip');
+                    // Show exact math calculation for Log-Loss penalty based on class
+                    const lossEq = d.y === 1 ? `-log(${d.p.toFixed(3)})` : `-log(${(1 - d.p).toFixed(3)})`;
+                    
+                    t.innerHTML = `
+                        <div style="margin-bottom:4px; border-bottom:1px solid #334155; padding-bottom:4px;">
+                            <strong>Data Point</strong>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; gap:16px;">
+                            <span style="color:#94a3b8;">X Value:</span> <span>${d.x.toFixed(2)}</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; gap:16px;">
+                            <span style="color:#94a3b8;">Actual Class (Y):</span> <span>${d.y}</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; gap:16px; margin-top:4px;">
+                            <span style="color:var(--neon-blue);">Pred Prob (P):</span> <span>${d.p.toFixed(3)}</span>
+                        </div>
+                        <div style="margin-top:6px; padding-top:6px; border-top:1px dashed #334155;">
+                            <span style="color:var(--error-red); font-weight:bold;">Log-Loss Penalty:</span><br/>
+                            <span style="color:#e2e8f0;">${lossEq} = <strong>${d.loss.toFixed(3)}</strong></span>
+                        </div>
+                    `;
+                    t.style.display = 'block';
+                    t.style.left = (event.pageX + 15) + 'px';
+                    t.style.top = (event.pageY - 50) + 'px';
+                })
+                .on("mousemove", (event) => {
+                    const t = document.getElementById('point-tooltip');
+                    t.style.left = (event.pageX + 15) + 'px';
+                    t.style.top = (event.pageY - 50) + 'px';
+                })
+                .on("mouseout", () => {
+                    document.getElementById('point-tooltip').style.display = 'none';
+                })
+                .call(d3.drag()
+                    .on("drag", (event, d) => {
+                        // Restrict horizontal dragging to graph domain
+                        d.x = Math.max(0, Math.min(20, xDist.invert(event.x)));
+                        updateVisuals();
+                    })
+                )
+                .merge(circles)
+                .transition().duration(200)
+                .attr("cx", d => xDist(d.x))
+                .attr("cy", d => yDist(d.y))
+                .attr("r", 6);
+
+            circles.exit().transition().duration(200).attr("r", 0).remove();
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
